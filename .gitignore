@@ -1,0 +1,4 @@
+aliases.json
+inbox.jsonl
+*.tmp
+__pycache__/

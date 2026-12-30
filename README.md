@@ -1,0 +1,103 @@
+# context-orientation
+
+A Hermes Agent plugin: a hand-authored alias index that turns references in chat into
+file pointers, injected for one turn.
+
+**Principle.** An agent is oriented only by what is in the prompt at the moment a turn is
+built. Nothing remembers "where we are" between turns. This plugin adds one cheap,
+deterministic bridge between your conversation and the records on disk: you name a thing,
+the agent gets the path to the record that defines it.
+
+It is **not** a skill. Skills are markdown instructions the model reads; per-turn context
+injection needs code (a hook), so it ships as a plugin.
+
+## How it works
+
+| Path | What happens |
+|---|---|
+| **Read** | `pre_llm_call` fires per LLM call. Once per user turn (`session:turn_id` dedupe) the user message is matched against the alias index with case-insensitive word-boundary regex. Up to 4 distinct entries hit; a pointer block (≤ 700 chars) is returned as `{"context": ...}` and appended to **that turn's user message only** — not the system prompt, so it never lingers in later turns and never touches the cached prefix. |
+| **Write** | Every match is appended to `inbox.jsonl` (no model call, no tokens). Promoting an inbox line into the index is deliberate: `/orient add` today, an offline worker later. Nothing writes canon automatically. |
+| **Fail** | Any error logs a warning and returns `None`; the turn proceeds untouched. |
+
+Cost measured on a 18-pattern index: **0.037 ms per call**, 0 tokens when nothing matches,
+~70 tokens for a one-line pointer block. A targeted read of one file replaces a 15k-token
+whole-skill load.
+
+## Layout — code is separate from data
+
+```
+$HERMES_HOME/plugins/context-orientation/        # the shipped plugin (portable)
+├── plugin.yaml
+├── __init__.py
+├── aliases.example.json
+└── README.md
+
+$HERMES_HOME/plugin-data/context-orientation/    # your vocabulary (never in the repo)
+├── aliases.json                                  # the index
+└── inbox.jsonl                                   # match log (created on first hit)
+```
+
+Updating, cloning or sharing the plugin never touches anyone's index. Data lives per
+Hermes home (per profile), so two profiles do not share an index unless you copy
+`aliases.json` between them.
+
+## Index schema
+
+```json
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "house-rules",
+      "aliases": ["house rules", "writing rules"],
+      "path": "/home/you/notes/house-rules.md",
+      "note": "Standing conventions file."
+    }
+  ]
+}
+```
+
+- `path` — absolute path (or `~`-free). Checked to exist by `/orient add`; not re-checked at match time.
+- `aliases` — the words you actually say. Phrases of 3+ characters; prefer distinctive
+  phrases over single generic words; word-boundary matched, case-insensitive.
+- `note` — one short line telling the agent what the file is. This is what it sees.
+
+## Commands
+
+- `/orient list` — all entries and aliases
+- `/orient find <text>` — what would match this text
+- `/orient add <alias> => <path> [| note]` — add or extend an entry (validates path exists)
+- `/orient log [n]` — last n inbox records
+
+## Install
+
+```bash
+hermes plugins install <owner>/<repo>          # or a git URL
+hermes plugins enable context-orientation
+# then seed your index:
+mkdir -p "$HERMES_HOME/plugin-data/context-orientation"
+cp "$HERMES_HOME/plugins/context-orientation/aliases.example.json" \
+   "$HERMES_HOME/plugin-data/context-orientation/aliases.json"
+```
+
+Works on CLI and gateway (desktop/web) sessions alike; hooks reload on enable without a
+restart.
+
+## Limits
+
+- **Surfaced text only.** A reference the user never states as one of the aliases (a bare
+  pronoun, an allusion) gets nothing. The index is the vocabulary.
+- **No semantics.** Regex, not embeddings: fast and predictable, not fuzzy. Semantic recall
+  is a memory provider's job.
+- **Not a knowledge graph.** Flat alias → path; no relations, no inference, no entity
+  extraction.
+- **Cap per turn.** 4 entries / 700 chars; further hits in the same turn are dropped.
+- **Multi-profile** copies are independent.
+
+## Licence
+
+MIT — see `LICENSE`.
+
+---
+
+Author: Jay / Hermes · Version 0.1.0 · Requires Hermes Agent >= 1.0.0

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "note": "EXAMPLE index — copy to $HERMES_HOME/plugin-data/context-orientation/aliases.json and replace with your own vocabulary. alias -> path of a record on disk. Add with /orient add <alias> => <path> [| note].",
+  "entries": [
+    {
+      "id": "project-brief",
+      "aliases": ["project brief", "the brief"],
+      "path": "/home/you/notes/projects/demo/brief.md",
+      "note": "One-line description of what this record is."
+    },
+    {
+      "id": "house-rules",
+      "aliases": ["house rules", "writing rules"],
+      "path": "/home/you/notes/house-rules.md",
+      "note": "Standing conventions file."
+    }
+  ]
+}

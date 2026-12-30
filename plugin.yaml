@@ -1,0 +1,19 @@
+name: context-orientation
+label: Context Orientation
+kind: standalone
+version: 0.1.0
+author: Jay / Hermes
+description: >
+  System-level alias router. An agent is oriented only by what is in the prompt
+  when a turn is built; this plugin supplies one cheap, deterministic bridge.
+  A hand-authored index maps aliases (the words Jay actually says) to system
+  record paths. On each new user turn the hook matches the turn text and
+  injects a short POINTER block into that turn's message only — never the
+  document body — so the model can open exactly one file instead of loading a
+  whole skill. Every match is appended to inbox.jsonl for deliberate
+  consolidation (no hot-path model classification, no canon writes).
+  Exposes /orient list | find <text> | add <alias> => <path> [| note] | log.
+requires_hermes: ">=1.0.0"
+provides_tools: []
+provides_hooks:
+  - pre_llm_call
