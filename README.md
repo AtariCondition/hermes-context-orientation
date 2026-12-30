@@ -11,6 +11,8 @@ the agent gets the path to the record that defines it.
 It is **not** a skill. Skills are markdown instructions the model reads; per-turn context
 injection needs code (a hook), so it ships as a plugin.
 
+Why this exists and the limits it respects: [docs/WHY.md](https://github.com/AtariCondition/hermes-context-orientation/blob/main/docs/WHY.md).
+
 ## How it works
 
 | Path | What happens |
