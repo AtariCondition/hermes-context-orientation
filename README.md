@@ -79,7 +79,8 @@ tier schema instead of literal ids), `subtask_model_audit.py` (90-day audit of w
 auxiliary work actually ran), `orient_classify.py` (weekly index tidy from your own
 messages), `git_autopush.py` (nightly commit+push of your repos, with secret/size
 guards). Generic — reads `$HERMES_HOME`, discovers profiles, no personal paths.
-How to run them: [docs/SETUP.md](docs/SETUP.md).
+How to run them: [docs/SETUP.md](docs/SETUP.md). The surrounding background jobs,
+model-tier assignment and safety rails: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Install
 
