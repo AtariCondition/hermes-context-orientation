@@ -318,7 +318,7 @@ def command(raw: str = "", **kwargs: Any) -> str:
             for ln in lines:
                 try:
                     r = json.loads(ln)
-                    ids = ", ".join(h.get("id") or "?" for h in r.get("injected", []))
+                    ids = ", ".join(h.get("id") or "?" for h in r.get("injected", r.get("hits", [])))
                     out.append(f"  {r.get('ts')}  [{ids}]  {r.get('injected_chars')}ch")
                 except Exception:
                     continue
