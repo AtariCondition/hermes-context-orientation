@@ -71,6 +71,16 @@ Hermes home (per profile), so two profiles do not share an index unless you copy
 - `/orient add <alias> => <path> [| note]` — add or extend an entry (validates path exists)
 - `/orient log [n]` — last n inbox records
 
+## Kit — the scripts around the plugin
+
+`scripts/` in this repo carries the loop my own instance runs around the plugin:
+`model_assign_sync.py` (re-derives aux/cron model assignments from your escalation
+tier schema instead of literal ids), `subtask_model_audit.py` (90-day audit of where
+auxiliary work actually ran), `orient_classify.py` (weekly index tidy from your own
+messages), `git_autopush.py` (nightly commit+push of your repos, with secret/size
+guards). Generic — reads `$HERMES_HOME`, discovers profiles, no personal paths.
+How to run them: [docs/SETUP.md](docs/SETUP.md).
+
 ## Install
 
 ```bash
