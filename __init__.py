@@ -5,10 +5,12 @@ turn is built. Nothing remembers "where we are". This plugin adds one cheap,
 deterministic bridge between conversation and the records on disk:
 
   * Read path — a hand-authored alias index (alias -> path) is matched against
-    the new user message. On a hit, a short POINTER block is injected into that
-    turn's user message only (never the system prompt, so it cannot linger in
-    later turns or pollute the cached prefix). The model then decides whether
-    to open the file.
+    the new user message. The pre_llm_call hook runs once per user turn, at turn
+    admission; on a hit a short POINTER block is appended to that turn's user
+    message (never the system prompt, so the cached prefix is untouched). It is
+    persisted with the user row and replays in later requests' history until
+    compaction, which is deliberate (prompt-cache alignment). The model then
+    decides whether to open the file.
   * Write path — every match is appended to inbox.jsonl (zero model cost).
     Promotion of the inbox into the index is deliberate: `/orient add` now, or
     an offline worker later. Nothing writes canon automatically and no model

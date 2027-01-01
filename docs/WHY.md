@@ -14,20 +14,23 @@ That produces four hard limits:
 
 1. **No topic state.** Nothing holds "current topic = X" except the transcript. There is no
    in-between step where the agent notices it has changed domain and swaps schemas.
-2. **Assembly is a snapshot.** Mid-session memory saves, SOUL edits and new skills do not
-   reach the prompt until a new session, compaction, or `hermes sessions refresh-prompts`.
+2. **Frozen prefix, not frozen input.** The system prefix does not change mid-session;
+   skill-index additions and memory changes reach the next request as staged turn notes.
+   Compaction can later summarise or drop retained material.
 3. **Retrieval is pull, not push.** Skill bodies, notes, cards, past sessions — all behind an
    explicit tool call. A vague skill description means a skill is never fetched.
-4. **Nothing pulls the reins in.** Once a body or chunk lands in the transcript it stays for
-   the session. "Not drawing in extra stuff" is achieved by not injecting it.
+4. **Nothing pulls the reins in.** Once a body or chunk lands in the transcript it replays in
+   later requests until compaction drops it. "Not drawing in extra stuff" is achieved by not
+   injecting it.
 
 ## The design
 
 A hand-authored alias index maps the words a person actually says to the path of the record
-that defines the thing. A `pre_llm_call` hook matches the turn text (case-insensitive
-word-boundary regex) and injects a **pointer block** — up to 4 entries, 700 chars max — into
-that turn's **user message only**, never the system prompt. The model then decides whether
-to open the file.
+that defines the thing. A `pre_llm_call` hook (once per user turn, at turn admission) matches the turn text
+(case-insensitive word-boundary regex) and appends a **pointer block** — up to 4 entries, 700
+chars max — to that turn's **user message**, never the system prompt. The pointer is persisted
+with the user row and replays in later requests' history until compaction (deliberate:
+prompt-cache alignment). The model then decides whether to open the file.
 
 - **Read path** is automatic and deterministic. No model call on the hot path, no embeddings.
 - **Write path** is deliberate: every match appends to `inbox.jsonl`; a weekly job scans the
@@ -36,7 +39,7 @@ to open the file.
 - **Code and data are separate.** The plugin directory is portable; the user's vocabulary
   lives in `$HERMES_HOME/plugin-data/context-orientation/`.
 
-Measured on an 18-pattern index: **0.037 ms per call**, 0 tokens when nothing matches, about
+Measured on an 18-pattern index: **0.037 ms per turn**, 0 tokens when nothing matches, about
 70 tokens for a pointer block. A targeted read of one file replaces a 15k-token whole-skill
 load.
 

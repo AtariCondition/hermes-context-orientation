@@ -17,7 +17,7 @@ Why this exists and the limits it respects: [docs/WHY.md](https://github.com/Ata
 
 | Path | What happens |
 |---|---|
-| **Read** | `pre_llm_call` fires per LLM call. Once per user turn (`session:turn_id` dedupe) the user message is matched against the alias index with case-insensitive word-boundary regex. Up to 4 distinct entries hit; a pointer block (≤ 700 chars) is returned as `{"context": ...}` and appended to **that turn's user message only** — not the system prompt, so it never lingers in later turns and never touches the cached prefix. |
+| **Read** | `pre_llm_call` runs once per user turn, at turn admission. The user message is matched against the alias index with case-insensitive word-boundary regex (a `session:turn_id` dedupe guards retried turns). Up to 4 distinct entries hit; a pointer block (≤ 700 chars) is returned as `{"context": ...}` and appended to **that turn's user message** — not the system prompt, so the cached prefix is untouched. The pointer is persisted with the user row and replays in later requests' history until compaction (deliberate: prompt-cache alignment). |
 | **Write** | Every match is appended to `inbox.jsonl` (no model call, no tokens). Promoting an inbox line into the index is deliberate: `/orient add` today, an offline worker later. Nothing writes canon automatically. |
 | **Fail** | Any error logs a warning and returns `None`; the turn proceeds untouched. |
 
