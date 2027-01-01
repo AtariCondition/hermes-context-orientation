@@ -1,7 +1,7 @@
 name: context-orientation
 label: Context Orientation
 kind: standalone
-version: 0.1.0
+version: 0.1.1
 author: Jay / Hermes
 description: >
   System-level alias router. An agent is oriented only by what is in the prompt

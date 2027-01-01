@@ -29,6 +29,7 @@ Fail-open: any error returns None and the turn proceeds untouched.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -104,15 +105,19 @@ def load_patterns() -> list[tuple[re.Pattern, str, dict]]:
 
 
 def match_text(text: str, limit: int = MAX_INJECTED_ENTRIES) -> list[tuple[str, dict]]:
-    """Return [(alias, entry)] for the first `limit` distinct entries that hit."""
+    """Return [(alias, entry)] for the first `limit` distinct entries that hit.
+
+    Identity is the record's canonical path (not a slugged id): two entries whose
+    aliases normalise to the same slug must still be two distinct hits.
+    """
     hits: list[tuple[str, dict]] = []
     seen: set[str] = set()
     for pat, alias, entry in load_patterns():
-        eid = str(entry.get("id") or entry.get("path"))
-        if eid in seen:
+        key = str(entry.get("path") or entry.get("id") or "")
+        if key in seen:
             continue
         if pat.search(text):
-            seen.add(eid)
+            seen.add(key)
             hits.append((alias, entry))
             if len(hits) >= limit:
                 break
@@ -122,11 +127,16 @@ def match_text(text: str, limit: int = MAX_INJECTED_ENTRIES) -> list[tuple[str, 
 # ------------------------------------------------------------------- inbox
 
 def append_inbox(record: dict) -> None:
+    """Append one record. Past MAX_INBOX_BYTES the current segment is rotated to
+    inbox.jsonl.1 (one previous segment kept; anything older is dropped)."""
     try:
         with _lock:
             INBOX_PATH.parent.mkdir(parents=True, exist_ok=True)
             if INBOX_PATH.exists() and INBOX_PATH.stat().st_size > MAX_INBOX_BYTES:
-                INBOX_PATH.write_text("", encoding="utf-8")
+                try:
+                    INBOX_PATH.replace(INBOX_PATH.with_name(INBOX_PATH.name + ".1"))
+                except OSError:
+                    INBOX_PATH.write_text("", encoding="utf-8")
             with INBOX_PATH.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     except Exception:
@@ -186,26 +196,33 @@ def pre_llm_call(session_id: str = "", turn_id: str = "", user_message: Any = No
         )
         footer = "\n</context-orientation>"
         budget = MAX_INJECTED_CHARS - len(header) - len(footer) - 2
-        kept: list[str] = []
+        kept: list[tuple[str, dict, str]] = []
+        dropped: list[tuple[str, dict]] = []
         for alias, entry in hits:
             note = (entry.get("note") or "").strip()
             line = f'- "{alias}" → {entry["path"]}' + (f" — {note}" if note else "")
             if len(line) + 1 > budget:
-                break
-            kept.append(line)
+                dropped.append((alias, entry))  # later, smaller entries may still fit
+                continue
+            kept.append((alias, entry, line))
             budget -= len(line) + 1
-        if not kept:
-            return None
-        block = header + "\n" + "\n".join(kept) + footer
-        append_inbox({
+        rec = {
             "ts": _now(),
             "session_id": session_id,
             "turn_id": str(turn_id),
             "platform": platform,
             "model": model,
-            "hits": [{"alias": a, "id": e.get("id"), "path": e.get("path")} for a, e in hits],
-            "injected_chars": len(block),
-        })
+            "matched": [{"alias": a, "id": e.get("id"), "path": e.get("path")} for a, e in hits],
+            "injected": [{"alias": a, "id": e.get("id"), "path": e.get("path")} for a, e, _ in kept],
+            "dropped": [{"alias": a, "id": e.get("id"), "path": e.get("path")} for a, e in dropped],
+            "injected_chars": 0,
+        }
+        if not kept:
+            append_inbox(rec)   # matched but nothing fit: log it, inject nothing
+            return None
+        block = header + "\n" + "\n".join(line for _, _, line in kept) + footer
+        rec["injected_chars"] = len(block)
+        append_inbox(rec)
         return {"context": block}
     except Exception:
         logger.warning("context-orientation: hook error (fail-open)", exc_info=True)
@@ -279,7 +296,12 @@ def command(raw: str = "", **kwargs: Any) -> str:
                         e["note"] = note
                     _save_entries(entries)
                     return f"orient: added alias '{alias}' → {path}"
-            eid = re.sub(r"[^a-z0-9]+", "-", alias).strip("-") or "entry"
+            # id from the record path (stable, unique per record) — never from the
+            # alias slug: two records with 'project notes' / 'project-notes' must
+            # stay two entries.
+            eid = "e-" + hashlib.sha1(path.encode("utf-8")).hexdigest()[:10]
+            if any(e.get("id") == eid and e.get("path") != path for e in entries):
+                eid += "-" + str(sum(1 for e in entries if e.get("path") == path) + 1)
             entries.append({"id": eid, "aliases": [alias], "path": path, "note": note})
             _save_entries(entries)
             return f"orient: created entry '{eid}' → {path}"
@@ -296,7 +318,7 @@ def command(raw: str = "", **kwargs: Any) -> str:
             for ln in lines:
                 try:
                     r = json.loads(ln)
-                    ids = ", ".join(h.get("id") or "?" for h in r.get("hits", []))
+                    ids = ", ".join(h.get("id") or "?" for h in r.get("injected", []))
                     out.append(f"  {r.get('ts')}  [{ids}]  {r.get('injected_chars')}ch")
                 except Exception:
                     continue

@@ -18,7 +18,7 @@ Why this exists and the limits it respects: [docs/WHY.md](https://github.com/Ata
 | Path | What happens |
 |---|---|
 | **Read** | `pre_llm_call` runs once per user turn, at turn admission. The user message is matched against the alias index with case-insensitive word-boundary regex (a `session:turn_id` dedupe guards retried turns). Up to 4 distinct entries hit; a pointer block (≤ 700 chars) is returned as `{"context": ...}` and appended to **that turn's user message** — not the system prompt, so the cached prefix is untouched. The pointer is persisted with the user row and replays in later requests' history until compaction (deliberate: prompt-cache alignment). |
-| **Write** | Every match is appended to `inbox.jsonl` (no model call, no tokens). Promoting an inbox line into the index is deliberate: `/orient add` today, an offline worker later. Nothing writes canon automatically. |
+| **Write** | Every matched turn is appended to `inbox.jsonl` with three lists — `matched`, `injected` (what actually went into the message under the 4-entry / 700-char cap) and `dropped` (matched but did not fit; a no-fit turn logs `injected: []`). Past 2 MB the current file rotates to `inbox.jsonl.1` — one previous segment is kept, older ones are dropped. No model call, no tokens. Promoting an inbox line into the index is deliberate: `/orient add` today, an offline worker later. |
 | **Fail** | Any error logs a warning and returns `None`; the turn proceeds untouched. |
 
 Cost measured on a 18-pattern index: **0.037 ms per call**, 0 tokens when nothing matches,
@@ -62,6 +62,8 @@ Hermes home (per profile), so two profiles do not share an index unless you copy
 - `path` — absolute path (or `~`-free). Checked to exist by `/orient add`; not re-checked at match time.
 - `aliases` — the words you actually say. Phrases of 3+ characters; prefer distinctive
   phrases over single generic words; word-boundary matched, case-insensitive.
+- `id` — stable per record: new entries get `e-<hash of path>`; matching de-duplicates on
+  the record path, never on a slugified alias, so two records can't collide by name.
 - `note` — one short line telling the agent what the file is. This is what it sees.
 
 ## Commands
@@ -113,4 +115,4 @@ MIT — see `LICENSE`.
 
 ---
 
-Author: Jay / Hermes · Version 0.1.0 · Requires Hermes Agent >= 1.0.0
+Author: Jay / Hermes · Version 0.1.1 · Requires Hermes Agent >= 1.0.0
